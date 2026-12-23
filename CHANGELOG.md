@@ -2,6 +2,12 @@
 
 All notable changes to RSS Full Story Importer.
 
+## 1.6.1 — December 23, 2026
+
+### Improved
+- **Dashboard → Updates → Check again** now checks GitHub for a new version immediately, instead of using the result saved for up to 6 hours.
+- New **Check for updates** link under the plugin on the Plugins screen, which does the same thing.
+
 ## 1.6.0 — December 23, 2026
 
 ### New: poll shortcode

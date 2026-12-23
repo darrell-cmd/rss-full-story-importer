@@ -1,7 +1,7 @@
 === RSS Full Story Importer ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv2 or later
 
 Imports full stories from an RSS feed that only publishes summaries.
@@ -83,6 +83,10 @@ of that page could require a plugin update. The preview on the settings page sho
 == Changelog ==
 
 Full release notes: https://github.com/darrell-cmd/rss-full-story-importer/blob/main/CHANGELOG.md
+
+= 1.6.1 =
+* Dashboard > Updates > "Check again" now checks GitHub immediately.
+* New "Check for updates" link under the plugin on the Plugins screen.
 
 = 1.6.0 =
 * New [fcs_poll] and [ncaa_poll] shortcodes: NCAA.com polls with team highlighting, movement arrows and automatic refresh.

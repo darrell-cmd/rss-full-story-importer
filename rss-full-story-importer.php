@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       RSS Full Story Importer
  * Description:       Imports full stories (and their images) from RSS feeds that only publish summaries, imports calendar (.ics) feeds into The Events Calendar, and shows NCAA.com polls with a shortcode.
- * Version:           1.6.0
+ * Version:           1.6.1
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Jordan Web Solutions
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RFSI_VERSION', '1.6.0' );
+define( 'RFSI_VERSION', '1.6.1' );
 define( 'RFSI_OPTION', 'rfsi_settings' );
 define( 'RFSI_LOG_OPTION', 'rfsi_log' );
 define( 'RFSI_SEEN_OPTION', 'rfsi_seen' );

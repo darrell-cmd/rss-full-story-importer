@@ -26,6 +26,26 @@ class RFSI_Updater {
 		add_filter( 'plugins_api', array( __CLASS__, 'details' ), 10, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'clear_cache' ), 10, 0 );
+		add_action( 'load-update-core.php', array( __CLASS__, 'on_check_again' ) );
+		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_links' ), 10, 2 );
+	}
+
+	/**
+	 * Dashboard > Updates > "Check again" (update-core.php?force-check=1): ask GitHub right away
+	 * instead of using the copy saved for up to 6 hours.
+	 */
+	public static function on_check_again() {
+		if ( ! empty( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			self::clear_cache();
+		}
+	}
+
+	/** Adds "Check for updates" under the plugin on the Plugins screen. */
+	public static function row_links( $links, $file ) {
+		if ( self::$basename === $file && current_user_can( 'update_plugins' ) ) {
+			$links[] = '<a href="' . esc_url( admin_url( 'update-core.php?force-check=1' ) ) . '">' . esc_html__( 'Check for updates', 'rss-full-story-importer' ) . '</a>';
+		}
+		return $links;
 	}
 
 	/** Latest release from GitHub, cached for 6 hours. @return array|null */
