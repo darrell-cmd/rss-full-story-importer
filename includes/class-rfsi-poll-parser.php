@@ -1,11 +1,9 @@
 <?php
 /**
  * Reads a rankings page from NCAA.com (e.g. /rankings/football/fcs/afca-fcs-coaches-poll).
- *
- * No WordPress dependencies so it can be tested on its own.
  */
 
-if ( ! defined( 'ABSPATH' ) && ! defined( 'RFSI_TESTING' ) ) {
+if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
@@ -129,7 +127,7 @@ class RFSI_Poll_Parser {
 	}
 
 	private static function text( DOMNode $n ) {
-		return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( $n->textContent, ENT_QUOTES, 'UTF-8' ) ) );
+		return trim( preg_replace( '/\s+/u', ' ', $n->textContent ) );
 	}
 
 	/** Text of a node with a line break after each block element. */

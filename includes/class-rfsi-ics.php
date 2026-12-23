@@ -1,11 +1,9 @@
 <?php
 /**
  * Minimal iCalendar (.ics) reader: returns the VEVENTs in a feed.
- *
- * No WordPress dependencies so it can be tested on its own.
  */
 
-if ( ! defined( 'ABSPATH' ) && ! defined( 'RFSI_TESTING' ) ) {
+if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 

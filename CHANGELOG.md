@@ -2,6 +2,23 @@
 
 All notable changes to RSS Full Story Importer.
 
+## 1.6.2 — December 23, 2026
+
+### Security
+- Calendar feeds: text in event titles, locations and descriptions is now decoded before web code is removed. Previously, code written in encoded form in a feed (e.g. `&lt;script&gt;`) could survive the cleanup and be saved in an event title when an administrator ran **Check the feed now**.
+- Calendar feeds: the event's web link from the feed is now sanitized before it's saved.
+- **Test a story** now requires a security token. Previously, a link sent to a logged-in administrator could make the site fetch any web address.
+- Poll shortcode: only the address of an NCAA.com rankings page is used, without any query string. Previously, varying the address in a shortcode could create an unlimited number of stored poll copies.
+
+### Fixed
+- A story page with an unrecognized character encoding no longer stops the import with an error on PHP 8.
+- Poll text containing an encoded `&` symbol is no longer decoded twice.
+
+### Changed
+- Deleting the plugin from the Plugins screen now removes its settings, log and stored polls. Imported posts, events, venues and images are kept.
+- The release automation refuses version numbers that aren't in the form 1.2.3.
+- Code cleanup: removed leftover test hooks, migration code for versions older than 1.4, an unused parameter, a duplicated list of post statuses, and filler comments.
+
 ## 1.6.1 — December 23, 2026
 
 ### Improved

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       RSS Full Story Importer
  * Description:       Imports full stories (and their images) from RSS feeds that only publish summaries, imports calendar (.ics) feeds into The Events Calendar, and shows NCAA.com polls with a shortcode.
- * Version:           1.6.1
+ * Version:           1.6.2
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Jordan Web Solutions
@@ -16,12 +16,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RFSI_VERSION', '1.6.1' );
+define( 'RFSI_VERSION', '1.6.2' );
 define( 'RFSI_OPTION', 'rfsi_settings' );
 define( 'RFSI_LOG_OPTION', 'rfsi_log' );
 define( 'RFSI_SEEN_OPTION', 'rfsi_seen' );
 define( 'RFSI_FAIL_OPTION', 'rfsi_failures' );
 define( 'RFSI_CRON_HOOK', 'rfsi_run_import' );
+define( 'RFSI_STATUSES', array( 'draft', 'publish', 'pending', 'private' ) );
 
 require_once __DIR__ . '/includes/class-rfsi-extractor.php';
 require_once __DIR__ . '/includes/class-rfsi-ics.php';
@@ -53,14 +54,10 @@ final class RSS_Full_Story_Importer {
 		add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), array( $this, 'action_links' ) );
 	}
 
-	/* ------------------------------------------------------------------
-	 * Settings
-	 * ---------------------------------------------------------------- */
 
 	public static function defaults() {
 		return array(
 			'feeds'               => array(), // Each: array( 'url' => ..., 'categories' => term IDs; empty = default ).
-			'feed_urls'           => '',      // Old one-per-line format, kept only to migrate it.
 			'selector'            => '',
 			'interval'            => 'hourly',
 			'max_items'           => 5,
@@ -94,22 +91,12 @@ final class RSS_Full_Story_Importer {
 
 	public static function settings() {
 		$s = wp_parse_args( get_option( RFSI_OPTION, array() ), self::defaults() );
-
-		// Carry over feeds saved by version 1.2 and earlier (one URL per line, one category for all).
-		if ( empty( $s['feeds'] ) && '' !== trim( $s['feed_urls'] ) ) {
-			foreach ( array_filter( array_map( 'trim', preg_split( '/[\r\n]+/', $s['feed_urls'] ) ) ) as $url ) {
-				$s['feeds'][] = array( 'url' => $url, 'categories' => array() );
+		foreach ( array( 'feeds', 'calendars' ) as $key ) {
+			$s[ $key ] = array_values( (array) $s[ $key ] );
+			foreach ( $s[ $key ] as $i => $row ) {
+				$s[ $key ][ $i ]['categories'] = array_values( array_filter( array_map( 'intval', (array) ( isset( $row['categories'] ) ? $row['categories'] : array() ) ) ) );
 			}
 		}
-
-		// Version 1.3 stored one 'category' per feed; turn it into a list.
-		foreach ( $s['feeds'] as $i => $feed ) {
-			if ( ! isset( $feed['categories'] ) ) {
-				$s['feeds'][ $i ]['categories'] = ! empty( $feed['category'] ) ? array( (int) $feed['category'] ) : array();
-			}
-			$s['feeds'][ $i ]['categories'] = array_values( array_filter( array_map( 'intval', (array) $s['feeds'][ $i ]['categories'] ) ) );
-		}
-		$s['calendars'] = array_values( (array) $s['calendars'] );
 		return $s;
 	}
 
@@ -136,9 +123,6 @@ final class RSS_Full_Story_Importer {
 		wp_clear_scheduled_hook( RFSI_CRON_HOOK );
 	}
 
-	/* ------------------------------------------------------------------
-	 * The import
-	 * ---------------------------------------------------------------- */
 
 	/**
 	 * Checks every configured feed and imports entries not seen before.
@@ -155,10 +139,9 @@ final class RSS_Full_Story_Importer {
 		set_transient( 'rfsi_lock', 1, 10 * MINUTE_IN_SECONDS );
 
 		try {
-			$s     = self::settings();
-
+			$s = self::settings();
 			if ( function_exists( 'set_time_limit' ) ) {
-				@set_time_limit( 300 ); // phpcs:ignore
+				set_time_limit( 300 );
 			}
 			require_once ABSPATH . WPINC . '/feed.php';
 
@@ -169,10 +152,12 @@ final class RSS_Full_Story_Importer {
 			RFSI_Poll::refresh_all();
 
 			if ( $s['calendars'] ) {
-				$logger   = function ( $level, $message ) {
-					$this->log( $level, $message );
-				};
-				$calendar = new RFSI_Calendar( $s, $logger );
+				$calendar = new RFSI_Calendar(
+					$s,
+					function ( $level, $message ) {
+						$this->log( $level, $message );
+					}
+				);
 				foreach ( $s['calendars'] as $cal ) {
 					$calendar->import( $cal['url'], (array) $cal['categories'], $summary );
 				}
@@ -256,7 +241,7 @@ final class RSS_Full_Story_Importer {
 			array(
 				'post_type'        => 'any',
 				'post_status'      => array_keys( get_post_stati() ),
-				'meta_query'       => $meta_query, // phpcs:ignore
+				'meta_query'       => $meta_query,
 				'fields'           => 'ids',
 				'posts_per_page'   => 1,
 				'no_found_rows'    => true,
@@ -313,7 +298,7 @@ final class RSS_Full_Story_Importer {
 			'post_title'   => wp_strip_all_tags( $title ),
 			'post_content' => wp_kses_post( $content ),
 			'post_excerpt' => wp_trim_words( wp_strip_all_tags( (string) $item->get_description() ), 55 ),
-			'post_status'  => in_array( $s['post_status'], array( 'draft', 'publish', 'pending', 'private' ), true ) ? $s['post_status'] : 'draft',
+			'post_status'  => in_array( $s['post_status'], RFSI_STATUSES, true ) ? $s['post_status'] : 'draft',
 			'post_type'    => post_type_exists( $s['post_type'] ) ? $s['post_type'] : 'post',
 			'post_author'  => $s['author'] ? (int) $s['author'] : $this->default_author(),
 		);
@@ -339,10 +324,9 @@ final class RSS_Full_Story_Importer {
 
 		$this->load_media_functions();
 
-		// Featured image.
 		$thumb_id = 0;
 		if ( $s['featured_image'] && $image_url ) {
-			$thumb_id = $this->sideload_image( $image_url, $post_id, $title, $final_url );
+			$thumb_id = $this->sideload_image( $image_url, $post_id, $title );
 			if ( is_wp_error( $thumb_id ) ) {
 				$this->log( 'info', sprintf( 'Featured image for "%s" could not be downloaded: %s', $title, $thumb_id->get_error_message() ), $post_id );
 				$thumb_id = 0;
@@ -412,8 +396,9 @@ final class RSS_Full_Story_Importer {
 		$type = wp_remote_retrieve_header( $response, 'content-type' );
 		if ( preg_match( '/charset=([\w-]+)/i', (string) $type, $m ) || preg_match( '/<meta[^>]+charset=["\']?([\w-]+)/i', $body, $m ) ) {
 			$charset = strtoupper( $m[1] );
-			if ( 'UTF-8' !== $charset && 'UTF8' !== $charset && function_exists( 'mb_convert_encoding' ) ) {
-				$converted = @mb_convert_encoding( $body, 'UTF-8', $charset ); // phpcs:ignore
+			if ( 'UTF-8' !== $charset && 'UTF8' !== $charset && function_exists( 'mb_convert_encoding' )
+				&& in_array( $charset, array_map( 'strtoupper', mb_list_encodings() ), true ) ) {
+				$converted = mb_convert_encoding( $body, 'UTF-8', $charset );
 				if ( $converted ) {
 					$body = $converted;
 				}
@@ -484,14 +469,14 @@ final class RSS_Full_Story_Importer {
 	 *
 	 * @return int|WP_Error Attachment ID.
 	 */
-	private function sideload_image( $url, $post_id, $desc, $referer = '' ) {
+	private function sideload_image( $url, $post_id, $desc ) {
 		// Reuse an image already downloaded from the same URL.
 		$existing = get_posts(
 			array(
 				'post_type'      => 'attachment',
 				'post_status'    => 'inherit',
-				'meta_key'       => '_rfsi_image_source', // phpcs:ignore
-				'meta_value'     => $url, // phpcs:ignore
+				'meta_key'       => '_rfsi_image_source',
+				'meta_value'     => $url,
 				'fields'         => 'ids',
 				'posts_per_page' => 1,
 			)
@@ -593,7 +578,7 @@ final class RSS_Full_Story_Importer {
 			if ( $thumb_id && self::image_key( $abs ) === self::image_key( $featured_url ) ) {
 				$att_id = $thumb_id;
 			} else {
-				$att_id = $this->sideload_image( $abs, $post_id, get_the_title( $post_id ), $base_url );
+				$att_id = $this->sideload_image( $abs, $post_id, get_the_title( $post_id ) );
 			}
 			if ( is_wp_error( $att_id ) ) {
 				continue; // Leave the original URL in place.
@@ -623,9 +608,6 @@ final class RSS_Full_Story_Importer {
 		return $url;
 	}
 
-	/* ------------------------------------------------------------------
-	 * Log
-	 * ---------------------------------------------------------------- */
 
 	private function log( $level, $message, $post_id = 0 ) {
 		$log = get_option( RFSI_LOG_OPTION, array() );
@@ -641,9 +623,6 @@ final class RSS_Full_Story_Importer {
 		update_option( RFSI_LOG_OPTION, array_slice( $log, 0, 100 ), false );
 	}
 
-	/* ------------------------------------------------------------------
-	 * Admin screen
-	 * ---------------------------------------------------------------- */
 
 	public function action_links( $links ) {
 		array_unshift( $links, '<a href="' . esc_url( admin_url( 'options-general.php?page=rss-full-story-importer' ) ) . '">' . esc_html__( 'Settings', 'rss-full-story-importer' ) . '</a>' );
@@ -666,7 +645,7 @@ final class RSS_Full_Story_Importer {
 		}
 		check_admin_referer( 'rfsi_save' );
 
-		$in   = isset( $_POST['rfsi'] ) ? wp_unslash( (array) $_POST['rfsi'] ) : array(); // phpcs:ignore
+		$in   = isset( $_POST['rfsi'] ) ? wp_unslash( (array) $_POST['rfsi'] ) : array();
 		$def  = self::defaults();
 		$rows_from = function ( $key ) use ( $in ) {
 			$out = array();
@@ -687,14 +666,17 @@ final class RSS_Full_Story_Importer {
 			$calendars[ $i ]['url'] = RFSI_Calendar::normalize_url( $cal['url'] );
 		}
 		$schedules = wp_get_schedules();
+		$poll_url  = RFSI_Poll::normalize_url( esc_url_raw( trim( isset( $in['poll_url'] ) ? $in['poll_url'] : '' ) ) );
+		if ( ! RFSI_Poll::valid_url( $poll_url ) ) {
+			$poll_url = RFSI_Poll::DEFAULT_URL;
+		}
 
 		$clean = array(
 			'feeds'            => $feeds,
-			'feed_urls'        => '',
 			'selector'         => sanitize_text_field( isset( $in['selector'] ) ? $in['selector'] : '' ),
 			'interval'         => isset( $in['interval'], $schedules[ $in['interval'] ] ) ? $in['interval'] : $def['interval'],
 			'max_items'        => min( 50, max( 1, absint( isset( $in['max_items'] ) ? $in['max_items'] : 5 ) ) ),
-			'post_status'      => isset( $in['post_status'] ) && in_array( $in['post_status'], array( 'draft', 'publish', 'pending', 'private' ), true ) ? $in['post_status'] : 'draft',
+			'post_status'      => isset( $in['post_status'] ) && in_array( $in['post_status'], RFSI_STATUSES, true ) ? $in['post_status'] : 'draft',
 			'post_type'        => isset( $in['post_type'] ) && post_type_exists( $in['post_type'] ) ? $in['post_type'] : 'post',
 			'category'         => absint( isset( $in['category'] ) ? $in['category'] : 0 ),
 			'author'           => absint( isset( $in['author'] ) ? $in['author'] : 0 ),
@@ -708,11 +690,11 @@ final class RSS_Full_Story_Importer {
 			'canonical'        => empty( $in['canonical'] ) ? 0 : 1,
 			'plain_text'       => empty( $in['plain_text'] ) ? 0 : 1,
 			'calendars'        => $calendars,
-			'cal_status'       => isset( $in['cal_status'] ) && in_array( $in['cal_status'], array( 'draft', 'publish', 'pending', 'private' ), true ) ? $in['cal_status'] : 'publish',
+			'cal_status'       => isset( $in['cal_status'] ) && in_array( $in['cal_status'], RFSI_STATUSES, true ) ? $in['cal_status'] : 'publish',
 			'cal_strip_result' => empty( $in['cal_strip_result'] ) ? 0 : 1,
 			'cal_venues'       => empty( $in['cal_venues'] ) ? 0 : 1,
 			'cal_past_days'    => absint( isset( $in['cal_past_days'] ) ? $in['cal_past_days'] : 0 ),
-			'poll_url'         => isset( $in['poll_url'] ) && RFSI_Poll::valid_url( esc_url_raw( trim( $in['poll_url'] ) ) ) ? esc_url_raw( trim( $in['poll_url'] ) ) : RFSI_Poll::DEFAULT_URL,
+			'poll_url'         => $poll_url,
 			'poll_highlight'   => sanitize_text_field( isset( $in['poll_highlight'] ) ? $in['poll_highlight'] : '' ),
 			'poll_color'       => sanitize_hex_color( isset( $in['poll_color'] ) ? $in['poll_color'] : '' ) ? sanitize_hex_color( $in['poll_color'] ) : '#861F41',
 			'poll_refresh_hours' => min( 168, max( 1, absint( isset( $in['poll_refresh_hours'] ) ? $in['poll_refresh_hours'] : 6 ) ) ),
@@ -724,8 +706,9 @@ final class RSS_Full_Story_Importer {
 		RFSI_Poll::get( $clean['poll_url'], true ); // Fetch the poll now so the preview is current.
 
 		$args = array( 'page' => 'rss-full-story-importer', 'rfsi_msg' => 'saved' );
-		if ( ! empty( $_POST['rfsi_test_url'] ) ) { // phpcs:ignore
-			$args['rfsi_test'] = rawurlencode( esc_url_raw( wp_unslash( $_POST['rfsi_test_url'] ) ) ); // phpcs:ignore
+		if ( ! empty( $_POST['rfsi_test_url'] ) ) {
+			$args['rfsi_test']       = rawurlencode( esc_url_raw( wp_unslash( $_POST['rfsi_test_url'] ) ) );
+			$args['rfsi_test_nonce'] = wp_create_nonce( 'rfsi_test' );
 		}
 		wp_safe_redirect( add_query_arg( $args, admin_url( 'options-general.php' ) ) );
 		exit;
@@ -770,7 +753,7 @@ final class RSS_Full_Story_Importer {
 			return;
 		}
 		$s    = self::settings();
-		$msg  = isset( $_GET['rfsi_msg'] ) ? sanitize_key( $_GET['rfsi_msg'] ) : ''; // phpcs:ignore
+		$msg  = isset( $_GET['rfsi_msg'] ) ? sanitize_key( $_GET['rfsi_msg'] ) : '';
 		$next = wp_next_scheduled( RFSI_CRON_HOOK );
 		$last = get_option( 'rfsi_last_run' );
 		$fmt  = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
@@ -785,7 +768,7 @@ final class RSS_Full_Story_Importer {
 					<?php
 					printf(
 						'Import finished: %d stories imported, %d already imported, %d events added, %d events updated, %d errors.',
-						absint( $_GET['i'] ?? 0 ), absint( $_GET['s'] ?? 0 ), absint( $_GET['ec'] ?? 0 ), absint( $_GET['eu'] ?? 0 ), absint( $_GET['e'] ?? 0 ) // phpcs:ignore
+						absint( $_GET['i'] ?? 0 ), absint( $_GET['s'] ?? 0 ), absint( $_GET['ec'] ?? 0 ), absint( $_GET['eu'] ?? 0 ), absint( $_GET['e'] ?? 0 )
 					);
 					?>
 				</p></div>
@@ -1005,7 +988,7 @@ final class RSS_Full_Story_Importer {
 					</tr>
 				</table>
 				<details style="max-width:700px;margin-bottom:1.5em"><summary><strong>Preview</strong> (saving the settings fetches the latest poll)</summary>
-					<div style="background:#fff;border:1px solid #dcdcde;padding:1em;margin-top:.5em"><?php echo do_shortcode( '[fcs_poll]' ); // phpcs:ignore ?></div>
+					<div style="background:#fff;border:1px solid #dcdcde;padding:1em;margin-top:.5em"><?php echo do_shortcode( '[fcs_poll]' ); ?></div>
 					<?php
 					$pstore = get_option( RFSI_Poll::STORE_PREFIX . md5( $s['poll_url'] ), array() );
 					if ( ! empty( $pstore['fetched'] ) ) {
@@ -1017,15 +1000,16 @@ final class RSS_Full_Story_Importer {
 				<h2>Test a story</h2>
 				<p>Paste the link to one story from the feed to preview what would be imported, using the settings above. Nothing is saved as a post.</p>
 				<p>
-					<input type="url" name="rfsi_test_url" class="large-text code" placeholder="https://example.com/some-story/" value="<?php echo isset( $_GET['rfsi_test'] ) ? esc_attr( wp_unslash( $_GET['rfsi_test'] ) ) : ''; // phpcs:ignore ?>">
+					<input type="url" name="rfsi_test_url" class="large-text code" placeholder="https://example.com/some-story/" value="<?php echo isset( $_GET['rfsi_test'] ) ? esc_attr( wp_unslash( $_GET['rfsi_test'] ) ) : ''; ?>">
 				</p>
 
 				<?php submit_button( 'Save settings (and run test if a link is entered)' ); ?>
 			</form>
 
 			<?php
-			if ( ! empty( $_GET['rfsi_test'] ) ) { // phpcs:ignore
-				$this->render_test( esc_url_raw( wp_unslash( $_GET['rfsi_test'] ) ), $s ); // phpcs:ignore
+			if ( ! empty( $_GET['rfsi_test'] ) && isset( $_GET['rfsi_test_nonce'] )
+				&& wp_verify_nonce( sanitize_key( $_GET['rfsi_test_nonce'] ), 'rfsi_test' ) ) {
+				$this->render_test( esc_url_raw( wp_unslash( $_GET['rfsi_test'] ) ), $s );
 			}
 			?>
 
@@ -1121,7 +1105,7 @@ final class RSS_Full_Story_Importer {
 			'<tr><td><input type="url" name="%1$s[url]" value="%2$s" class="large-text code" placeholder="%4$s"></td><td><div style="max-height:140px;overflow:auto;border:1px solid #dcdcde;background:#fff;padding:4px">%3$s</div></td><td><button type="button" class="button-link button-link-delete rfsi-remove-feed">Remove</button></td></tr>',
 			esc_attr( $base ),
 			esc_attr( $url ),
-			$boxes, // phpcs:ignore -- escaped above.
+			$boxes,
 			esc_attr( $placeholder )
 		);
 	}
@@ -1200,7 +1184,7 @@ final class RSS_Full_Story_Importer {
 				esc_attr( isset( $colors[ $row['level'] ] ) ? $colors[ $row['level'] ] : '#000' ),
 				esc_html( $row['level'] ),
 				esc_html( $row['message'] ),
-				$link // phpcs:ignore -- escaped above.
+				$link
 			);
 		}
 		echo '</tbody></table>';

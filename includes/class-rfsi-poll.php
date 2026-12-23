@@ -19,14 +19,20 @@ class RFSI_Poll {
 		add_shortcode( 'ncaa_poll', array( __CLASS__, 'shortcode' ) );
 	}
 
-	/* ------------------------------------------------------------------
-	 * Data
-	 * ---------------------------------------------------------------- */
 
 	/** Allowed sources: NCAA.com rankings pages only. */
 	public static function valid_url( $url ) {
 		$p = wp_parse_url( $url );
 		return ! empty( $p['host'] ) && preg_match( '/(^|\.)ncaa\.com$/i', $p['host'] ) && ! empty( $p['path'] ) && 0 === strpos( $p['path'], '/rankings/' );
+	}
+
+	/** https://www.ncaa.com/rankings/... with any query string or fragment removed. */
+	public static function normalize_url( $url ) {
+		$p = wp_parse_url( $url );
+		if ( empty( $p['host'] ) || empty( $p['path'] ) ) {
+			return '';
+		}
+		return 'https://' . strtolower( $p['host'] ) . preg_replace( '#/+#', '/', $p['path'] );
 	}
 
 	/**
@@ -102,9 +108,6 @@ class RFSI_Poll {
 		return $data;
 	}
 
-	/* ------------------------------------------------------------------
-	 * Highlighting
-	 * ---------------------------------------------------------------- */
 
 	private static function aliases( $list ) {
 		return array_values( array_filter( array_map( 'trim', explode( ',', (string) $list ) ), 'strlen' ) );
@@ -132,9 +135,6 @@ class RFSI_Poll {
 		return implode( '; ', $parts );
 	}
 
-	/* ------------------------------------------------------------------
-	 * Shortcode
-	 * ---------------------------------------------------------------- */
 
 	public static function shortcode( $atts, $content = '', $tag = 'fcs_poll' ) {
 		$s    = RSS_Full_Story_Importer::settings();
@@ -154,7 +154,7 @@ class RFSI_Poll {
 			$tag
 		);
 
-		$url = esc_url_raw( $atts['url'] );
+		$url = self::normalize_url( esc_url_raw( $atts['url'] ) );
 		if ( ! self::valid_url( $url ) ) {
 			return current_user_can( 'edit_posts' ) ? '<p><em>Poll: the url must be a rankings page on ncaa.com.</em></p>' : '';
 		}
@@ -221,7 +221,7 @@ class RFSI_Poll {
 							<td class="rfsi-poll-school">
 								<?php echo esc_html( $row['school'] ); ?>
 								<?php if ( $row['first_place'] ) : ?><span class="rfsi-poll-fpv" title="First-place votes">(<?php echo (int) $row['first_place']; ?>)</span><?php endif; ?>
-								<?php echo $move; // phpcs:ignore -- built above from integers. ?>
+								<?php echo $move; ?>
 							</td>
 							<td class="rfsi-poll-num"><?php echo esc_html( $row['record'] ); ?></td>
 							<td class="rfsi-poll-num"><?php echo esc_html( $row['points'] ); ?></td>
@@ -231,10 +231,10 @@ class RFSI_Poll {
 				</tbody>
 			</table>
 			<?php if ( $yes( $atts['show_others'] ) && $d['others'] ) : ?>
-				<p class="rfsi-poll-note"><strong>Others receiving votes:</strong> <?php echo self::highlight_list( $d['others'], $aliases ); // phpcs:ignore -- escaped inside. ?></p>
+				<p class="rfsi-poll-note"><strong>Others receiving votes:</strong> <?php echo self::highlight_list( $d['others'], $aliases ); ?></p>
 			<?php endif; ?>
 			<?php if ( $yes( $atts['show_dropped'] ) && $d['dropped'] ) : ?>
-				<p class="rfsi-poll-note"><strong>Dropped out:</strong> <?php echo self::highlight_list( $d['dropped'], $aliases ); // phpcs:ignore -- escaped inside. ?></p>
+				<p class="rfsi-poll-note"><strong>Dropped out:</strong> <?php echo self::highlight_list( $d['dropped'], $aliases ); ?></p>
 			<?php endif; ?>
 			<?php if ( $yes( $atts['show_source'] ) ) : ?>
 				<p class="rfsi-poll-source">Source: <a href="<?php echo esc_url( $url ); ?>" rel="noopener" target="_blank">NCAA.com</a></p>

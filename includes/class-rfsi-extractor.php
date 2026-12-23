@@ -1,11 +1,9 @@
 <?php
 /**
  * Pulls the main story and lead image out of an article's HTML.
- *
- * This class has no WordPress dependencies so it can be tested on its own.
  */
 
-if ( ! defined( 'ABSPATH' ) && ! defined( 'RFSI_TESTING' ) ) {
+if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
@@ -33,7 +31,7 @@ class RFSI_Extractor {
 	const REMOVE_TAGS = array( 'script', 'style', 'noscript', 'form', 'button', 'input', 'select', 'textarea', 'nav', 'aside', 'header', 'footer', 'svg', 'link', 'meta', 'object', 'embed' );
 
 	/** class/id fragments that mark clutter (share bars, related posts, ads...). */
-	const CLUTTER_PATTERN = '/(^|[\s_-])(share|sharing|social|related|newsletter|subscribe|comment|comments|advert|advertisement|ads?|promo|sponsor|sidebar|breadcrumbs?|author-box|byline|tags|post-tags|meta-nav|pagination|jp-relatedposts|sharedaddy|wp-block-buttons|print|print-friendly-story-button)([\s_-]|$)/i';
+	const CLUTTER_PATTERN = '/(^|[\s_-])(share|sharing|social|related|newsletter|subscribe|comment|comments|advert|advertisement|ads?|promo|sponsor|sidebar|breadcrumbs?|author-box|byline|tags|post-tags|meta-nav|pagination|jp-relatedposts|sharedaddy|wp-block-buttons|print)([\s_-]|$)/i';
 
 	/**
 	 * @param string $html     Raw HTML of the article page.
@@ -71,7 +69,6 @@ class RFSI_Extractor {
 			}
 		}
 
-		// Find the story container.
 		$node = null;
 		if ( '' !== trim( $selector ) ) {
 			$node = self::first_match( $xpath, $selector );
@@ -114,7 +111,6 @@ class RFSI_Extractor {
 		return $result;
 	}
 
-	/* ---------------------------------------------------------------- */
 
 	private static function load( $html ) {
 		if ( '' === trim( (string) $html ) ) {
@@ -147,7 +143,7 @@ class RFSI_Extractor {
 		if ( ! $xp ) {
 			return null;
 		}
-		$nodes = @$xpath->query( $xp ); // phpcs:ignore
+		$nodes = @$xpath->query( $xp );
 		if ( ! $nodes ) {
 			return null;
 		}

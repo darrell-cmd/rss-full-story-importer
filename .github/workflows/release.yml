@@ -28,7 +28,9 @@ jobs:
         id: version
         run: |
           VERSION=$(grep -m1 -E '^\s*\*\s*Version:' rss-full-story-importer.php | sed -E 's/.*Version:\s*//' | tr -d '[:space:]')
-          if [ -z "$VERSION" ]; then echo "No Version: header found"; exit 1; fi
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Version header must look like 1.2.3 (found: '$VERSION')"; exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Plugin version: $VERSION"
 
@@ -48,7 +50,7 @@ jobs:
         if: steps.check.outputs.exists == 'false'
         run: |
           mkdir -p build/rss-full-story-importer
-          cp rss-full-story-importer.php readme.txt build/rss-full-story-importer/
+          cp rss-full-story-importer.php uninstall.php readme.txt build/rss-full-story-importer/
           cp -r includes build/rss-full-story-importer/
           cd build && zip -rq ../rss-full-story-importer.zip rss-full-story-importer
           cd .. && unzip -l rss-full-story-importer.zip

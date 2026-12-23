@@ -2,9 +2,7 @@
 /**
  * Lets WordPress update this plugin from its GitHub releases, the same way it updates
  * plugins from wordpress.org (update notice, "Update now", auto-updates).
- *
- * A new version is published by creating a GitHub release whose tag is the version number
- * (e.g. "v1.6.1") and attaching rss-full-story-importer.zip to it.
+ * Releases are published by .github/workflows/release.yml when the version number changes.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -35,7 +33,7 @@ class RFSI_Updater {
 	 * instead of using the copy saved for up to 6 hours.
 	 */
 	public static function on_check_again() {
-		if ( ! empty( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! empty( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) {
 			self::clear_cache();
 		}
 	}

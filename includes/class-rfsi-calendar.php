@@ -46,7 +46,7 @@ class RFSI_Calendar {
 
 	/** Plain one-line text from a feed field that may contain HTML (e.g. "<strong>EXHIBITION</strong>"). */
 	private static function clean_text( $text ) {
-		$text = html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES, 'UTF-8' );
+		$text = wp_strip_all_tags( html_entity_decode( (string) $text, ENT_QUOTES, 'UTF-8' ) );
 		return trim( preg_replace( '/[ \t]+/', ' ', $text ) );
 	}
 
@@ -136,7 +136,7 @@ class RFSI_Calendar {
 			'content'  => $this->description_html( $ev ),
 			'timezone' => wp_timezone_string(),
 			'all_day'  => (bool) $ev['all_day'],
-			'url'      => $ev['url'],
+			'url'      => esc_url_raw( $ev['url'] ),
 		);
 		if ( $ev['all_day'] ) {
 			$args['start_date'] = $ev['start_date'] . ' 00:00:00';
@@ -152,8 +152,8 @@ class RFSI_Calendar {
 			array(
 				'post_type'        => 'tribe_events',
 				'post_status'      => array_keys( get_post_stati() ),
-				'meta_key'         => self::META_UID, // phpcs:ignore
-				'meta_value'       => $ev['uid'], // phpcs:ignore
+				'meta_key'         => self::META_UID,
+				'meta_value'       => $ev['uid'],
 				'fields'           => 'ids',
 				'posts_per_page'   => 1,
 				'suppress_filters' => true,
@@ -184,7 +184,7 @@ class RFSI_Calendar {
 			return 'updated';
 		}
 
-		$args['status'] = in_array( $this->s['cal_status'], array( 'publish', 'draft', 'pending', 'private' ), true ) ? $this->s['cal_status'] : 'publish';
+		$args['status'] = in_array( $this->s['cal_status'], RFSI_STATUSES, true ) ? $this->s['cal_status'] : 'publish';
 		if ( $this->s['cal_venues'] && '' !== $ev['location'] ) {
 			$venue = $this->venue_id( $ev['location'] );
 			if ( $venue ) {
