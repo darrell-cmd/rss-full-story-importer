@@ -79,3 +79,35 @@ of that page could require a plugin update. The preview on the settings page sho
 * Developers: the `rfsi_imported_post` action fires after each import with
   ($post_id, $source_url, $feed_item). The `rfsi_max_inline_images` filter (default 15) limits
   how many in-story images are downloaded per post.
+
+== Changelog ==
+
+Full release notes: https://github.com/darrell-cmd/rss-full-story-importer/blob/main/CHANGELOG.md
+
+= 1.6.0 =
+* New [fcs_poll] and [ncaa_poll] shortcodes: NCAA.com polls with team highlighting, movement arrows and automatic refresh.
+* Plugin updates now come from GitHub releases.
+
+= 1.5.1 =
+* Schedule printout links are converted to calendar feeds automatically.
+* Web formatting code is removed from event titles, locations and descriptions.
+
+= 1.5.0 =
+* Calendar (.ics) feeds import into The Events Calendar (free version) and stay updated.
+* Event categories per calendar, optional venues, win/loss tag removal, skip past events.
+
+= 1.4.0 =
+* Each story feed can post into multiple categories.
+
+= 1.3.0 =
+* Each story feed can have its own category.
+
+= 1.2.0 =
+* Plain-text import option (on by default).
+
+= 1.1.0 =
+* Sidearm Sports (college athletics) sites supported out of the box.
+* Line breaks converted to paragraphs; better handling of resized images.
+
+= 1.0.0 =
+* First release.
