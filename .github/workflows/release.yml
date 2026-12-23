@@ -1,0 +1,79 @@
+# Publishes a GitHub release automatically whenever the plugin's version number changes.
+#
+# When rss-full-story-importer.php on main has a "Version:" that has no release yet, this:
+#   1. builds rss-full-story-importer.zip (top folder: rss-full-story-importer/),
+#   2. takes that version's notes from CHANGELOG.md,
+#   3. publishes release vX.Y.Z with the zip attached.
+# WordPress sites running the plugin then see the update under Plugins.
+
+name: Publish release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - rss-full-story-importer.php
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(grep -m1 -E '^\s*\*\s*Version:' rss-full-story-importer.php | sed -E 's/.*Version:\s*//' | tr -d '[:space:]')
+          if [ -z "$VERSION" ]; then echo "No Version: header found"; exit 1; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Plugin version: $VERSION"
+
+      - name: Skip if this version is already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+            echo "Release v${{ steps.version.outputs.version }} already exists; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build zip
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          mkdir -p build/rss-full-story-importer
+          cp rss-full-story-importer.php readme.txt build/rss-full-story-importer/
+          cp -r includes build/rss-full-story-importer/
+          cd build && zip -rq ../rss-full-story-importer.zip rss-full-story-importer
+          cd .. && unzip -l rss-full-story-importer.zip
+
+      - name: Release notes from CHANGELOG.md
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          awk -v v="$V" '
+            $0 ~ "^## " v "( |$)" { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Version $V" > notes.md; fi
+          printf '\nFull release notes: [CHANGELOG.md](https://github.com/%s/blob/main/CHANGELOG.md)\n' "${{ github.repository }}" >> notes.md
+          cat notes.md
+
+      - name: Publish release
+        if: steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          gh release create "v$V" rss-full-story-importer.zip \
+            --target "${{ github.sha }}" \
+            --title "$V" \
+            --notes-file notes.md \
+            --latest
